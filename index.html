@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Offline Chess</title>
+<meta name="description" content="Play chess against a built-in bot or a friend. Works with no internet connection.">
+<meta name="theme-color" content="#f3f0ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon.svg" alt="" width="30" height="30"><span>Offline Chess</span></div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="installBtn" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Install
+      </button>
+      <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+      </button>
+      <button type="button" class="btn primary" id="newBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="play" aria-label="Game">
+      <div class="player" id="playerTop"></div>
+      <div class="board" id="board" role="application" aria-label="Chess board"></div>
+      <div class="player" id="playerBottom"></div>
+    </section>
+
+    <aside class="panel">
+      <div class="status" id="status" aria-live="polite">
+        <div class="status-title" id="statusTitle"></div>
+        <div class="status-detail" id="statusDetail"></div>
+      </div>
+      <div class="moves" id="moves" aria-label="Moves"></div>
+      <div class="nav">
+        <button type="button" id="navFirst" aria-label="First position" title="First position (Home)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 18l-6-6 6-6M7 6v12"/></svg></button>
+        <button type="button" id="navPrev" aria-label="Previous move" title="Previous move (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button type="button" id="navNext" aria-label="Next move" title="Next move (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        <button type="button" id="navLast" aria-label="Current position" title="Current position (End)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18l6-6-6-6M17 6v12"/></svg></button>
+      </div>
+      <div class="actions">
+        <button type="button" class="action" id="undoBtn" title="Take back your last move">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span>
+        </button>
+        <button type="button" class="action" id="hintBtn" title="Ask the bot for a good move">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.4.8 1 .8 1.7V16h6v-.1c0-.6.3-1.2.8-1.6A6.5 6.5 0 0 0 12 2.5z"/></svg><span id="hintLabel">Hint</span>
+        </button>
+        <button type="button" class="action" id="flipBtn" title="Turn the board around (F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4L3.5 7.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5"/></svg><span>Flip</span>
+        </button>
+        <button type="button" class="action" id="resignBtn" title="Resign this game">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5"/></svg><span>Resign</span>
+        </button>
+        <button type="button" class="action" id="pgnBtn" title="Save or load a game (PGN / FEN)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>Save</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="newDialog" aria-labelledby="newTitle">
+  <form method="dialog">
+    <h2 class="dlg-title" id="newTitle">New game</h2>
+    <div class="dlg-body">
+      <div class="field">
+        <div class="label">Opponent</div>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="bot"><span>Computer</span></label>
+          <label><input type="radio" name="mode" value="local"><span>Friend on this device</span></label>
+        </div>
+      </div>
+      <div class="field bot-only">
+        <div class="label">You play</div>
+        <div class="seg">
+          <label><input type="radio" name="color" value="w"><span><i class="pc wK"></i>White</span></label>
+          <label><input type="radio" name="color" value="random"><span><i class="pc half"></i>Random</span></label>
+          <label><input type="radio" name="color" value="b"><span><i class="pc bK"></i>Black</span></label>
+        </div>
+      </div>
+      <div class="field bot-only">
+        <div class="label">Bot strength</div>
+        <div class="levels" id="levelPicker"></div>
+        <p class="level-desc" id="levelDesc"></p>
+      </div>
+      <p class="local-note local-only">Take turns on this device. Turn on <b>Rotate board each move</b> in Settings to face whoever is playing.</p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" value="cancel" id="newCancel">Cancel</button>
+      <button class="btn primary" value="start" autofocus>Start game</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 class="dlg-title" id="settingsTitle">Settings</h2>
+    <div class="dlg-body">
+      <div class="field">
+        <div class="label">Board</div>
+        <div class="swatches" id="boardPicker"></div>
+      </div>
+      <div class="field">
+        <div class="label">Appearance</div>
+        <div class="seg">
+          <label><input type="radio" name="theme" value="system"><span>System</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+      </div>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" name="legal"><span class="track"></span><span>Show legal moves</span></label>
+        <label class="toggle"><input type="checkbox" name="coords"><span class="track"></span><span>Show coordinates</span></label>
+        <label class="toggle"><input type="checkbox" name="sound"><span class="track"></span><span>Sounds</span></label>
+        <label class="toggle"><input type="checkbox" name="autoFlip"><span class="track"></span><span>Rotate board each move (two players)</span></label>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" value="done" autofocus>Done</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pgnDialog" class="wide" aria-labelledby="pgnTitle">
+  <form method="dialog">
+    <h2 class="dlg-title" id="pgnTitle">Save or load a game</h2>
+    <div class="dlg-body">
+      <div class="field">
+        <div class="label">This game (PGN)</div>
+        <textarea id="pgnOut" rows="5" readonly spellcheck="false"></textarea>
+        <div class="row">
+          <button type="button" class="btn small" id="copyPgn">Copy</button>
+          <button type="button" class="btn small" id="downloadPgn">Download .pgn</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="label" id="fenLabel">Position on the board (FEN)</div>
+        <div class="row">
+          <input id="fenOut" readonly spellcheck="false" aria-labelledby="fenLabel">
+          <button type="button" class="btn small" id="copyFen">Copy</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="label">Load a game or position</div>
+        <textarea id="pgnIn" rows="4" spellcheck="false" placeholder="Paste a PGN or a FEN here, or open a file"></textarea>
+        <p class="error" id="pgnError" role="alert"></p>
+        <div class="row">
+          <label class="btn small">Open file…<input type="file" id="pgnFile" accept=".pgn,.fen,.txt,text/plain" hidden></label>
+          <span class="spacer"></span>
+          <button type="button" class="btn small primary" id="loadPgn">Load</button>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" value="close" autofocus>Close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="overDialog" class="over" aria-labelledby="overTitle">
+  <form method="dialog">
+    <div class="over-icon"><i class="pc" id="overIcon"></i></div>
+    <h2 class="dlg-title" id="overTitle"></h2>
+    <p class="over-detail" id="overDetail"></p>
+    <div class="dlg-foot center">
+      <button class="btn" value="review">Review game</button>
+      <button class="btn" value="new">New game…</button>
+      <button class="btn primary" value="rematch" autofocus>Play again</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 class="dlg-title" id="confirmTitle"></h2>
+    <p class="dlg-text" id="confirmText"></p>
+    <div class="dlg-foot">
+      <button class="btn" value="cancel" autofocus>Cancel</button>
+      <button class="btn danger" value="ok" id="confirmOk"></button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/chess.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

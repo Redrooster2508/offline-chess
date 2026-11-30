@@ -1,0 +1,20 @@
+---
+tags: [decisions]
+---
+# Decisions
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-11-30 | **Web app (PWA)**, not a native or Electron app | One codebase for computer and phone; installs from the browser and runs offline; nothing to download or sign |
+| 2026-11-30 | **No dependencies, no build step, no CDN** | Every file is local, so offline means fully offline. Open `index.html` and it works |
+| 2026-11-30 | **Own rules code and own bot** rather than chess.js or Stockfish (WASM) | Small (rules and bot ≈50 KB unminified, the whole app ≈125 KB), no licence questions, and the bot's strength can be tuned down. Stockfish would also be ~1 MB+ and GPL |
+| 2026-11-30 | **Bot in a Blob worker** made from function source | Off the page thread so the board stays responsive, and it still works from `file://`, where file workers are refused. See [[Architecture]] |
+| 2026-11-30 | **Six levels**: weak ones add noise to every root move's score and play some random moves; strong ones search by time | Real-feeling mistakes at low levels (hanging pieces) rather than just shallower search. See [[Bot]] |
+| 2026-11-30 | **Opening book from level 3 up**, standard start only | Variety in the opening without a big book; low levels shouldn't play theory |
+| 2026-11-30 | **Auto-draw** on threefold repetition and the 50-move rule | Simpler than claim buttons and what most apps do; insufficient material and stalemate are automatic under the rules anyway |
+| 2026-11-30 | **Own SVG piece set** | Consistent look on every system (Unicode chess glyphs vary by font and can render as emoji), and no licensing for a borrowed set |
+| 2026-11-30 | **Synthesised sounds** (Web Audio) | No audio files to cache; tiny |
+| 2026-11-30 | Loading a PGN/FEN against the computer makes you **the side to move** | You load a position to play it; otherwise the bot would move straight away |
+| 2026-11-30 | **Undo against the bot takes back your move and its reply** | So it's your turn again, as in most apps; two-player undo takes back one move |
+| 2026-11-30 | **No null-move pruning with a lone minor piece or less** | Zugzwang is common there and null moves give wrong answers. See [[Bot]] |
+| 2026-11-30 | Saved game in **`localStorage`**, as start FEN + UCI moves | Small, and replaying through the rules code rejects a damaged save |
