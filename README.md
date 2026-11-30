@@ -4,6 +4,8 @@ Chess in the browser that works with no internet connection. Play a built-in bot
 
 There are no accounts, servers, trackers or downloads beyond the app's own files. Everything, including the bot, runs on your device.
 
+**Play it:** <https://redrooster2508.github.io/offline-chess/>. Open it once and it works offline from then on.
+
 ## Run it
 
 **Quickest:** open `index.html` in a browser. Everything works, but it can't be installed as an app from a `file://` page.
@@ -19,7 +21,7 @@ Then open <http://localhost:8000>. After that first visit it works offline. To i
 - **Android (Chrome):** menu → *Add to Home screen* / *Install app*.
 - **iPhone / iPad (Safari):** Share → *Add to Home Screen*.
 
-A phone needs the app served over HTTPS (or from `localhost`) before it can install it. Any static host works, for example GitHub Pages. There is no build step.
+A phone needs the app served over HTTPS (or from `localhost`) before it can install it, so on a phone use the link above. It's published with GitHub Pages straight from the `main` branch; any static host works, and there is no build step.
 
 ## Playing
 
@@ -63,7 +65,8 @@ All of them: castling (with its check rules), en passant, promotion to any piece
 | `js/pieces.js` | The piece set (SVGs drawn for this project) |
 | `js/app.js` | Board, controls, dialogs, saving, sounds |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and installing |
-| `tests/` | Rules, bot and browser tests |
+| `tests/` | Rules, bot, browser and published-site tests |
+| `.nojekyll` | Tells GitHub Pages to serve the files as they are |
 | `tools/make-icons.mjs` | Renders the PNG icons from the SVGs |
 | `vault/` | Project notes (Obsidian): design, decisions, testing, next steps |
 
@@ -73,6 +76,7 @@ All of them: castling (with its check rules), en passant, promotion to any piece
 npm test                 # rules (perft against published counts) and bot tests, Node only
 npm install              # once, for Playwright
 npm run test:browser     # plays the app in Chromium and Firefox, screenshots in test-output/
+npm run test:live        # checks the published site, including reopening it with no network
 ```
 
 The browser tests use Playwright 1.47 and its own Chromium and Firefox.

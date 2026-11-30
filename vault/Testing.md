@@ -38,6 +38,15 @@ Serves the folder over HTTP and plays with a real mouse (and taps, in Chromium):
 
 Screenshots go to `test-output/` and were checked by eye on 2026-11-30.
 
+## Published site: `node tests/live.test.mjs [url]` (4 checks each in Chromium and Firefox)
+Defaults to <https://redrooster2508.github.io/offline-chess/>:
+- Loads with no console errors or failed requests; the bot plays
+- The service worker keeps other apps' caches on the same origin and deletes only its own old ones. It sets up `someone-else` and `offline-chess-v0` caches from a 404 page on the origin first
+- **Reopened with no network:** visit once with a saved profile, close the browser, then reopen it through a proxy nobody listens on. The saved game comes back and the bot plays (in its worker). This is the only offline check that covers Firefox, because Playwright's offline switch makes Firefox refuse the navigation before the service worker can answer it
+- Manifest and icons load; a phone screenshot (Chromium, dark) and a desktop one (Firefox, light)
+
+All 8 passed on 2026-11-30, right after the first deploy.
+
 ## Lessons
 - **Screenshots caught what the checks passed:**
   - the hint arrow drawn as a huge black blob (a global `svg` icon style gave it a 2-square-wide stroke)

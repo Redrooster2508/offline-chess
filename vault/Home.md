@@ -6,6 +6,8 @@ tags: [moc]
 Chess in the browser that works with no internet connection: a built-in bot at six strengths, or two players on one device. It installs as an app (PWA), keeps the game when closed, and saves and loads PGN and FEN.
 
 - Folder: `~/projects/offline-chess`
+- Live: <https://redrooster2508.github.io/offline-chess/> (GitHub Pages, from `main`)
+- Repository: <https://github.com/Redrooster2508/offline-chess>
 - Run and use: the repository's `README.md`
 
 ## Notes

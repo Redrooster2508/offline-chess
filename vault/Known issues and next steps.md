@@ -4,9 +4,8 @@ tags: [todo]
 # Known issues and next steps
 
 ## Open
-- [ ] **Not in git yet.** No repository, no commits
-- [ ] **No licence file.** Until there is one, nobody else may legally reuse the code
-- [ ] **Try it on a real phone** (installed from an HTTPS host): touch dragging, the install flow, landscape. The tests used Chromium's phone emulation
+- [ ] **No licence file.** The repository is public, but until there is a licence nobody else may legally reuse the code
+- [ ] **Try it on a real phone:** install it from <https://redrooster2508.github.io/offline-chess/>, then check touch dragging, the install flow, landscape, and opening it in flight mode. The tests used Chromium's phone emulation
 - [ ] **Safari/WebKit untested.** Playwright's WebKit wasn't installed on this machine. Worth checking `<dialog>`, pointer capture and the Blob worker on an iPhone
 - [ ] **Bot strength is described, not measured** against rated players; the level ladder was only checked bot against bot. See [[Bot]]
 - [ ] The search can't be interrupted, so cancelling a long think replaces the worker and loses its transposition table

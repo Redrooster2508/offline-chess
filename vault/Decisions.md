@@ -18,3 +18,5 @@ tags: [decisions]
 | 2026-11-30 | **Undo against the bot takes back your move and its reply** | So it's your turn again, as in most apps; two-player undo takes back one move |
 | 2026-11-30 | **No null-move pruning with a lone minor piece or less** | Zugzwang is common there and null moves give wrong answers. See [[Bot]] |
 | 2026-11-30 | Saved game in **`localStorage`**, as start FEN + UCI moves | Small, and replaying through the rules code rejects a damaged save |
+| 2026-11-30 | **Public repository, hosted on GitHub Pages** from `main` (root), with `.nojekyll` | Free HTTPS, which a phone needs before it will install the app. Free Pages needs a public repository, as with the user's other projects. `.nojekyll` serves the files as they are, without running the vault notes through Jekyll |
+| 2026-11-30 | **The service worker deletes only its own old caches** (`offline-chess-*`) | All of a user's Pages sites share the origin `redrooster2508.github.io`. Deleting every other cache would wipe the offline copy of any other app hosted there |
