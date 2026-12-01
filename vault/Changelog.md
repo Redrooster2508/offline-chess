@@ -6,6 +6,8 @@ tags: [log]
 Newest first. The narratives are in [[Log/2026-11-30]] and [[Log/2026-12-01]].
 
 ## 2026-12-01 · Clocks, 1.1.0
+Commit `59c2ece`, live on GitHub Pages the same day.
+
 - A *Clock* choice in the new game dialog: Off, blitz 2 / 5 / 10 min, or a full round of 90 min + 30 s a move. For both the bot and two players
 - Clocks beside each player; only the side to move's runs; they start after White's first move; red and a beep when time is low; tenths under 10 s
 - Running out of time loses, or draws if the other side couldn't mate (`Position.canMate`). See [[Rules and notation]]
