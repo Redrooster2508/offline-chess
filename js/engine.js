@@ -493,10 +493,12 @@ function EngineModule(C) {
       return { move: r, score: 0, depth: 0, nodes: 0, pv: [r], time: 0 };
     }
     var depth = opts.depth || 0, best = legal[0], bestNoisy = -Infinity, bestScore = 0;
+    this.canStop = !!opts.time; // on a clock: keep the best of the moves scored in time
     for (var i = 0; i < legal.length; i++) {
       pos.make(legal[i]);
       var s = depth ? -this.negamax(depth - 1, -INF, INF, 1, true) : -evaluate(pos);
       pos.unmake();
+      if (this.stopped) break;
       var noisy = s + (Math.random() * 2 - 1) * opts.noise;
       if (noisy > bestNoisy) { bestNoisy = noisy; best = legal[i]; bestScore = s; }
     }
@@ -548,8 +550,15 @@ function EngineModule(C) {
     return options.length ? options[Math.random() * options.length | 0] : null;
   }
 
+  // How long to think with left ms on the clock and inc ms added per move:
+  // about a fortieth of what's left, so the clock is never run down.
+  function moveTime(left, inc) {
+    return Math.max(20, Math.min(left / 40 + inc * 0.75, left / 5));
+  }
+
   // Answers a request from the page:
-  // { fen: starting FEN, moves: [uci...], level: 1-6 or 'hint' }.
+  // { fen: starting FEN, moves: [uci...], level: 1-6 or 'hint',
+  //   clock: optional { left, inc } in ms for the side to move }.
   function think(engine, req) {
     var pos = new C.Position(req.fen), moves = req.moves || [];
     for (var i = 0; i < moves.length; i++) {
@@ -558,6 +567,10 @@ function EngineModule(C) {
       pos.make(mv);
     }
     var opts = req.level === 'hint' ? HINT : LEVELS[req.level] || LEVELS[3];
+    if (req.clock) {
+      var budget = moveTime(req.clock.left, req.clock.inc || 0);
+      opts = Object.assign({}, opts, { time: Math.min(opts.time || Infinity, budget) });
+    }
     if (opts.book && req.fen === C.START_FEN) {
       var bm = bookMove(moves);
       if (bm && pos.moveFromUci(bm)) return { move: bm, book: true, score: 0, depth: 0, nodes: 0, pv: [bm] };
@@ -572,7 +585,7 @@ function EngineModule(C) {
 
   return {
     LEVELS: LEVELS, BOOK: BOOK, MATE: MATE,
-    Engine: Engine, evaluate: evaluate, think: think, bookMove: bookMove
+    Engine: Engine, evaluate: evaluate, think: think, bookMove: bookMove, moveTime: moveTime
   };
 }
 

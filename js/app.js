@@ -27,13 +27,21 @@
   var REASONS = {
     checkmate: 'by checkmate', stalemate: 'Stalemate: no legal moves, but not in check.',
     insufficient: 'Neither side has enough pieces left to checkmate.', fifty: '50 moves without a capture or pawn move.',
-    repetition: 'The same position came up three times.', resign: 'by resignation'
+    repetition: 'The same position came up three times.', resign: 'by resignation', time: 'on time'
+  };
+  // Time controls: minutes each, plus seconds added after every move.
+  // Names use no-break spaces so they wrap as one.
+  var CLOCKS = {
+    '2': { min: 2, inc: 0, name: 'Blitz 2 min' },
+    '5': { min: 5, inc: 0, name: 'Blitz 5 min' },
+    '10': { min: 10, inc: 0, name: 'Blitz 10 min' },
+    '90+30': { min: 90, inc: 30, name: 'Full round 90+30' }
   };
 
   var $ = function (id) { return document.getElementById(id); };
 
   var settings = { board: 'walnut', theme: 'system', legal: true, coords: true, sound: true, autoFlip: false };
-  var setup = { mode: 'bot', color: 'w', level: 3 }; // last choices in the new game dialog
+  var setup = { mode: 'bot', color: 'w', level: 3, clock: 'off' }; // last choices in the new game dialog
   var state = {
     game: new C.Game(),
     mode: 'bot',
@@ -43,6 +51,8 @@
     view: null,       // ply being reviewed, or null for the live position
     selected: -1,
     resigned: -1,     // colour that resigned
+    clock: null,      // timed games only; see makeClock
+    flagged: -1,      // colour that ran out of time
     status: { over: false },
     thinking: false,  // the bot is choosing a move
     hintPending: false,
@@ -121,11 +131,13 @@
     var g = state.game;
     if (state.mode !== 'bot' || state.status.over || state.thinking || g.pos.side === state.human) return;
     state.thinking = true;
-    var token = ++state.token, started = Date.now();
+    var token = ++state.token, started = Date.now(), color = g.pos.side;
     renderPanel();
-    Bot.ask({ fen: g.startFen, moves: g.history.map(function (h) { return h.uci; }), level: state.level }, function (res) {
+    Bot.ask({ fen: g.startFen, moves: g.history.map(function (h) { return h.uci; }), level: state.level, clock: clockFor(color) }, function (res) {
+      // Short of time, the bot skips most of its pause.
+      var pause = state.clock ? Math.min(BOT_MIN_DELAY, timeLeft(color) / 60) : BOT_MIN_DELAY;
       setTimeout(function () {
-        if (token !== state.token || g !== state.game) return;
+        if (token !== state.token || g !== state.game || flagFell()) return;
         state.thinking = false;
         var m = res.move && g.pos.moveFromUci(res.move);
         if (!m) { renderPanel(); return; }
@@ -133,7 +145,7 @@
         state.selected = -1;
         state.view = null;
         afterMove(g.play(m), true);
-      }, Math.max(0, BOT_MIN_DELAY - (Date.now() - started)));
+      }, Math.max(0, pause - (Date.now() - started)));
     });
   }
 
@@ -144,7 +156,7 @@
     state.hint = null;
     renderBoard();
     renderPanel();
-    Bot.ask({ fen: g.startFen, moves: g.history.map(function (h) { return h.uci; }), level: 'hint' }, function (res) {
+    Bot.ask({ fen: g.startFen, moves: g.history.map(function (h) { return h.uci; }), level: 'hint', clock: clockFor(g.pos.side) }, function (res) {
       if (token !== state.token || g !== state.game) return;
       state.hintPending = false;
       var m = res.move && g.pos.moveFromUci(res.move);
@@ -156,6 +168,116 @@
       renderPanel();
     });
   }
+
+  // ---------------------------------------------------------------- clocks
+
+  // The clocks start after White's first move. Only the side to move's
+  // clock runs, and only while the page is on screen: time while the app
+  // is hidden or closed isn't counted.
+  var clockTimer = 0;
+  function now() { return performance.now(); }
+
+  function makeClock(key) {
+    var tc = CLOCKS[key];
+    if (!tc) return null;
+    var base = tc.min * 60000;
+    return { key: key, base: base, inc: tc.inc * 1000, left: [base, base], running: -1, since: 0, warned: [false, false] };
+  }
+
+  // ms left for color, counting the running clock up to now.
+  function timeLeft(color) {
+    var c = state.clock, t = c.left[color];
+    if (c.running === color && c.since) t -= now() - c.since;
+    return Math.max(0, t);
+  }
+
+  function clockFor(color) {
+    return state.clock ? { left: timeLeft(color), inc: state.clock.inc } : null;
+  }
+
+  function pauseClock() {
+    var c = state.clock;
+    if (!c || !c.since) return;
+    c.left[c.running] = timeLeft(c.running);
+    c.since = 0;
+    clearInterval(clockTimer);
+  }
+
+  function resumeClock() {
+    var c = state.clock;
+    if (!c || c.since || c.running < 0 || state.status.over || document.hidden) return;
+    c.since = now();
+    clearInterval(clockTimer);
+    clockTimer = setInterval(tick, 100);
+  }
+
+  function stopClock() {
+    if (!state.clock) return;
+    pauseClock();
+    state.clock.running = -1;
+  }
+
+  // After color moves: add the increment and start the other clock.
+  function clockMoved(color) {
+    var c = state.clock;
+    if (!c) return;
+    pauseClock();
+    c.left[color] += c.inc;
+    c.running = color ^ 1;
+    resumeClock();
+  }
+
+  // Ends the game if the side to move is out of time, and says so.
+  function flagFell() {
+    var c = state.clock;
+    if (!c || c.running < 0 || state.status.over || timeLeft(c.running) > 0) return false;
+    var color = c.running;
+    stopClock();
+    c.left[color] = 0;
+    closePromo();
+    stopThinking();
+    state.flagged = color;
+    state.selected = -1;
+    update();
+    Sound.play('end');
+    showOverIfNew();
+    return true;
+  }
+
+  function tick() {
+    if (!flagFell()) renderClocks();
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function clockText(ms) {
+    var tenths = Math.ceil(ms / 100);
+    if (tenths < 100) return '0:0' + (tenths / 10).toFixed(1);
+    var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
+  }
+
+  function renderClocks() {
+    var c = state.clock;
+    if (!c) return;
+    var low = Math.min(60000, Math.max(10000, c.base / 10)), els = document.querySelectorAll('.clock');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], color = +el.dataset.color, left = timeLeft(color), text = clockText(left);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('running', c.running === color);
+      el.classList.toggle('low', left <= low);
+      if (left <= low && c.running === color && !c.warned[color] && (state.mode === 'local' || color === state.human)) {
+        c.warned[color] = true;
+        Sound.play('low');
+      }
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { pauseClock(); save(); }
+    else { resumeClock(); renderClocks(); }
+  });
+  window.addEventListener('pagehide', save);
 
   // ---------------------------------------------------------------- sounds
 
@@ -201,6 +323,7 @@
       else if (kind === 'capture') { knock(t, 0.1, 800, 1.6); knock(t + 0.03, 0.06, 2200, 0.6); }
       else if (kind === 'check') { knock(t, 0.07, 1500, 1.1); tone(t + 0.02, 880, 0.2, 0.07); }
       else if (kind === 'end') { tone(t, 523, 0.3, 0.07); tone(t + 0.13, 659, 0.3, 0.07); tone(t + 0.26, 784, 0.5, 0.07); }
+      else if (kind === 'low') { tone(t, 988, 0.12, 0.06); tone(t + 0.18, 988, 0.12, 0.06); }
     }
     return { unlock: unlock, play: play };
   })();
@@ -483,6 +606,7 @@
   }
 
   function playMove(m, animate) {
+    if (flagFell() || state.status.over) return;
     var entry = state.game.play(m);
     if (!entry) return;
     stopThinking(); // drops a pending hint
@@ -502,6 +626,7 @@
   }
 
   function afterMove(entry, animate) {
+    clockMoved(entry.color);
     update(animate ? slide(entry) : null);
     if (state.status.over) Sound.play('end');
     else if (state.status.check) Sound.play('check');
@@ -520,11 +645,17 @@
 
   function computeStatus() {
     if (state.resigned >= 0) return { over: true, reason: 'resign', winner: state.resigned ^ 1 };
+    if (state.flagged >= 0) {
+      // Out of time loses, unless the other side couldn't checkmate anyway.
+      var other = state.flagged ^ 1;
+      return state.game.pos.canMate(other) ? { over: true, reason: 'time', winner: other } : { over: true, reason: 'timeDraw', winner: -1 };
+    }
     return state.game.status();
   }
 
   function update(anim) {
     state.status = computeStatus();
+    if (state.status.over) stopClock();
     renderBoard(anim);
     renderPanel();
     save();
@@ -555,6 +686,7 @@
   }
 
   function undo() {
+    if (state.clock) return; // no takebacks in timed games
     closePromo();
     stopThinking();
     state.hint = null;
@@ -601,10 +733,13 @@
   function newGame(opts) {
     closePromo();
     stopThinking();
-    setup = { mode: opts.mode, color: opts.color, level: opts.level };
+    stopClock();
+    setup = { mode: opts.mode, color: opts.color, level: opts.level, clock: CLOCKS[opts.clock] ? opts.clock : 'off' };
     state.game = new C.Game();
     state.mode = opts.mode;
     state.level = opts.level;
+    state.clock = makeClock(opts.clock);
+    state.flagged = -1;
     state.human = opts.mode === 'bot' ? (opts.color === 'random' ? (Math.random() < 0.5 ? WHITE : BLACK) : opts.color === 'b' ? BLACK : WHITE) : WHITE;
     state.flipped = state.mode === 'bot' && state.human === BLACK;
     state.view = null;
@@ -622,7 +757,10 @@
   function loadGame(g) {
     closePromo();
     stopThinking();
+    stopClock();
     state.game = g;
+    state.clock = null; // a loaded game is played on without clocks
+    state.flagged = -1;
     state.view = null;
     state.selected = -1;
     state.resigned = -1;
@@ -646,11 +784,22 @@
     return color ? 'Black' : 'White';
   }
 
+  // 'You' / 'The bot' / 'White', or lower case mid-sentence.
+  function who(color, mid) {
+    if (state.mode !== 'bot') return color ? 'Black' : 'White';
+    var s = color === state.human ? 'You' : 'The bot';
+    return mid ? s.toLowerCase() : s;
+  }
+
   function resultText(st) {
     var why = REASONS[st.reason] || '';
+    if (st.reason === 'timeDraw') {
+      return { title: 'Draw', detail: who(state.flagged) + ' ran out of time, but ' + who(state.flagged ^ 1, true) + ' can\'t checkmate with what\'s left.' };
+    }
     if (st.winner < 0) return { title: 'Draw', detail: why };
     var loser = st.winner ^ 1, how;
-    if (st.reason === 'resign') how = state.mode === 'bot' ? (loser === state.human ? 'You resigned.' : 'The bot resigned.') : (loser ? 'Black' : 'White') + ' resigned.';
+    if (st.reason === 'resign') how = who(loser) + ' resigned.';
+    else if (st.reason === 'time') how = who(loser) + ' ran out of time.';
     else how = 'Won ' + why + '.';
     if (state.mode === 'bot') return { title: st.winner === state.human ? 'You win!' : 'The bot wins', detail: how };
     return { title: (st.winner ? 'Black' : 'White') + ' wins', detail: how };
@@ -665,6 +814,7 @@
 
   function renderStatus() {
     var st = state.status, pos = state.game.pos, title, detail = '';
+    var tc = state.clock ? ' · ' + CLOCKS[state.clock.key].name : '';
     if (st.over) {
       var r = resultText(st);
       title = r.title;
@@ -672,10 +822,10 @@
     } else if (state.mode === 'bot') {
       if (state.thinking) title = 'Bot is thinking…';
       else title = st.check ? 'Check! Your move' : 'Your move';
-      detail = 'You play ' + (state.human ? 'Black' : 'White') + ' · Level ' + state.level + ' ' + E.LEVELS[state.level].name;
+      detail = 'You play ' + (state.human ? 'Black' : 'White') + ' · Level ' + state.level + ' ' + E.LEVELS[state.level].name + tc;
     } else {
       title = (pos.side ? 'Black' : 'White') + ' to move' + (st.check ? ' — check!' : '');
-      detail = 'Two players on this device';
+      detail = 'Two players on this device' + tc;
     }
     if (state.view !== null) {
       detail = state.view === 0 ? 'Viewing the starting position' : 'Viewing after ' + moveLabel(state.view - 1);
@@ -706,6 +856,7 @@
     var bottom = state.flipped ? BLACK : WHITE;
     fillPlayer($('playerBottom'), bottom, counts);
     fillPlayer($('playerTop'), bottom ^ 1, counts);
+    renderClocks();
   }
 
   function fillPlayer(el, color, counts) {
@@ -728,7 +879,8 @@
     el.className = 'player' + (active ? ' active' : '');
     el.innerHTML = '<span class="avatar"><i class="pc ' + (color ? 'bK' : 'wK') + '"></i></span>' +
       '<span class="who"><span class="name">' + name(color) + '</span>' + (sub ? '<span class="sub">' + sub + '</span>' : '') + '</span>' +
-      '<span class="captures" aria-label="Captured pieces">' + caps + '</span>' + tag;
+      '<span class="captures" aria-label="Captured pieces">' + caps + '</span>' + tag +
+      (state.clock ? '<span class="clock" role="timer" data-color="' + color + '"></span>' : '');
   }
 
   function renderMoves() {
@@ -736,6 +888,7 @@
     if (!h.length) {
       var msg = state.mode === 'bot' && state.human === BLACK && !state.status.over ? 'The bot moves first.' :
         'Drag a piece, or tap it and then tap where it should go.';
+      if (state.clock && !state.status.over) msg += ' The clocks start after White\'s first move.';
       el.innerHTML = '<p class="moves-empty">' + msg + '</p>';
       return;
     }
@@ -763,8 +916,9 @@
     var g = state.game, ply = shownPly(), len = g.history.length;
     $('navFirst').disabled = $('navPrev').disabled = ply === 0;
     $('navNext').disabled = $('navLast').disabled = state.view === null;
-    var canUndo = state.resigned >= 0 || (state.mode === 'bot' ? g.history.some(function (h) { return h.color === state.human; }) : len > 0);
+    var canUndo = !state.clock && (state.resigned >= 0 || (state.mode === 'bot' ? g.history.some(function (h) { return h.color === state.human; }) : len > 0));
     $('undoBtn').disabled = !canUndo;
+    $('undoBtn').title = state.clock ? 'No takebacks in timed games' : '';
     $('hintBtn').disabled = !canMove() && !state.hintPending;
     $('hintBtn').classList.toggle('busy', state.hintPending);
     $('hintLabel').textContent = state.hintPending ? 'Thinking' : 'Hint';
@@ -808,6 +962,7 @@
     f.mode.value = setup.mode;
     f.color.value = setup.color;
     f.level.value = String(setup.level);
+    f.clock.value = setup.clock;
     syncNewDialog();
     dlg.returnValue = ''; // Escape keeps the old value otherwise
     dlg.showModal();
@@ -817,6 +972,10 @@
     var f = $('newDialog').querySelector('form'), level = +f.level.value || 3;
     $('newDialog').dataset.mode = f.mode.value;
     $('levelDesc').innerHTML = '<b>' + E.LEVELS[level].name + '.</b> ' + LEVEL_TEXT[level];
+    var tc = CLOCKS[f.clock.value];
+    $('clockDesc').innerHTML = !tc ? '<b>No clock.</b> Take as long as you like.' :
+      tc.inc ? '<b>A full tournament round.</b> ' + tc.min + ' minutes each, plus ' + tc.inc + ' seconds for every move. No takebacks.' :
+      '<b>Blitz.</b> ' + tc.min + ' minutes each for the whole game. Run out of time and you lose; no takebacks.';
   }
 
   (function buildNewDialog() {
@@ -830,7 +989,7 @@
     dlg.addEventListener('close', function () {
       if (dlg.returnValue !== 'start') return;
       var f = dlg.querySelector('form');
-      newGame({ mode: f.mode.value === 'local' ? 'local' : 'bot', color: f.color.value, level: +f.level.value || 3 });
+      newGame({ mode: f.mode.value === 'local' ? 'local' : 'bot', color: f.color.value, level: +f.level.value || 3, clock: f.clock.value });
     });
   })();
 
@@ -883,8 +1042,11 @@
     if (!state.status.over || state.overShown) return;
     state.overShown = true;
     var g = state.game;
-    setTimeout(function () {
-      if (g !== state.game || !state.status.over || document.querySelector('dialog[open]')) return;
+    setTimeout(function show() {
+      if (g !== state.game || !state.status.over) return;
+      // A game can end on time with another dialog open: wait for it.
+      var open = document.querySelector('dialog[open]');
+      if (open) { open.addEventListener('close', function () { setTimeout(show, 100); }, { once: true }); return; }
       var r = resultText(state.status), w = state.status.winner;
       $('overTitle').textContent = r.title;
       $('overDetail').textContent = r.detail;
@@ -896,7 +1058,10 @@
 
   $('overDialog').addEventListener('close', function () {
     var v = $('overDialog').returnValue;
-    if (v === 'rematch') newGame(setup.mode === state.mode ? setup : { mode: state.mode, color: state.human ? 'b' : 'w', level: state.level });
+    if (v === 'rematch') {
+      var again = setup.mode === state.mode ? setup : { mode: state.mode, color: state.human ? 'b' : 'w', level: state.level };
+      newGame({ mode: again.mode, color: again.color, level: again.level, clock: state.clock ? state.clock.key : 'off' });
+    }
     else if (v === 'new') openNewGame();
   });
 
@@ -915,7 +1080,10 @@
       White: state.mode === 'bot' ? (state.human === WHITE ? 'You' : bot) : 'White',
       Black: state.mode === 'bot' ? (state.human === BLACK ? 'You' : bot) : 'Black'
     };
-    if (st.over && (st.reason === 'resign' || st.winner < 0)) tags.Termination = REASONS[st.reason].replace(/^by /, '');
+    var c = state.clock;
+    if (c) tags.TimeControl = c.base / 1000 + (c.inc ? '+' + c.inc / 1000 : '');
+    if (st.over && (st.reason === 'time' || st.reason === 'timeDraw')) tags.Termination = 'time forfeit';
+    else if (st.over && (st.reason === 'resign' || st.winner < 0)) tags.Termination = REASONS[st.reason].replace(/^by /, '');
     return state.game.pgn(tags, result);
   }
 
@@ -985,13 +1153,14 @@
   // ---------------------------------------------------------------- saving
 
   function save() {
-    var g = state.game;
+    var g = state.game, c = state.clock;
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         settings: settings, setup: setup,
         game: {
           mode: state.mode, human: state.human, level: state.level, flipped: state.flipped, resigned: state.resigned,
-          fen: g.startFen, moves: g.history.map(function (h) { return h.uci; })
+          fen: g.startFen, moves: g.history.map(function (h) { return h.uci; }), flagged: state.flagged,
+          clock: c && { key: c.key, left: [timeLeft(WHITE), timeLeft(BLACK)], running: c.running, warned: c.warned }
         }
       }));
     } catch (e) { /* private mode or storage full: the game just isn't kept */ }
@@ -1008,7 +1177,8 @@
     setup = {
       mode: u.mode === 'local' ? 'local' : 'bot',
       color: ['w', 'b', 'random'].indexOf(u.color) >= 0 ? u.color : 'w',
-      level: u.level >= 1 && u.level <= 6 ? u.level : 3
+      level: u.level >= 1 && u.level <= 6 ? u.level : 3,
+      clock: CLOCKS[u.clock] ? u.clock : 'off'
     };
     var saved = data.game;
     if (!saved) return true;
@@ -1025,6 +1195,14 @@
       state.level = saved.level >= 1 && saved.level <= 6 ? saved.level : 3;
       state.flipped = !!saved.flipped;
       state.resigned = saved.resigned === WHITE || saved.resigned === BLACK ? saved.resigned : -1;
+      var sc = saved.clock, c = sc && makeClock(sc.key);
+      if (c) {
+        c.left = [0, 1].map(function (i) { var t = +(sc.left || [])[i]; return isFinite(t) && t >= 0 ? t : c.base; });
+        c.running = sc.running === WHITE || sc.running === BLACK ? sc.running : -1;
+        c.warned = [0, 1].map(function (i) { return !!(sc.warned || [])[i]; });
+      }
+      state.clock = c;
+      state.flagged = c && (saved.flagged === WHITE || saved.flagged === BLACK) ? saved.flagged : -1;
     } catch (e) { /* a damaged save: start fresh */ }
     return true;
   }
@@ -1056,7 +1234,9 @@
   applySettings();
   state.status = computeStatus();
   state.overShown = state.status.over;
+  if (state.status.over) stopClock();
   renderAll();
+  resumeClock();
   if (!returning) { save(); openNewGame(); }
   else maybeBot();
 

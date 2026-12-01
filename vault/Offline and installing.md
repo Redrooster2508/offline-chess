@@ -4,7 +4,7 @@ tags: [pwa]
 # Offline and installing
 
 ## Service worker (`sw.js`)
-- On install it caches every app file under `CACHE` (`offline-chess-v1`). On activate it deletes its own older caches (names starting `offline-chess-`) and takes over open pages. It leaves other caches alone, because other apps can share the origin: all of a user's GitHub Pages sites are on `<user>.github.io`.
+- On install it caches every app file under `CACHE` (`offline-chess-v2` since the clocks, 2026-12-01). On activate it deletes its own older caches (names starting `offline-chess-`) and takes over open pages. It leaves other caches alone, because other apps can share the origin: all of a user's GitHub Pages sites are on `<user>.github.io`.
 - **Fetch:** served from the cache first. When there's a copy, it is also refreshed from the network in the background (stale-while-revalidate), so files update on a later visit even without a version bump.
 - **Bump `CACHE` whenever files change**, so a new worker installs a complete fresh set. Otherwise old and new files can mix until each has been refreshed.
 - Registered by `app.js` only on `http(s)`; service workers don't exist on `file://`.

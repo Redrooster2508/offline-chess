@@ -21,8 +21,10 @@ In this order: checkmate or stalemate, insufficient material, the 50-move rule (
 
 Draws by repetition and the 50-move rule are applied automatically, as most apps do, rather than waiting for a claim. See [[Decisions]].
 
+**Out of time** (worked out in `app.js`, since only the page knows the clock): the player who ran out loses, unless the other side couldn't checkmate by any series of legal moves, which is a draw, as in FIDE article 6.9. `Position.canMate(color)` decides that. Any pawn, rook or queen can mate. With minor pieces only, a lone knight or bishop can mate only with the other side's own pieces boxing its king in, so it counts if the other side has anything besides its king. Against a bare king it takes two minor pieces, and two bishops on the same colour can't do it.
+
 ## Notation
 - **SAN** with file, rank or full-square disambiguation among the *legal* moves only, so a pinned piece doesn't force it. `+` / `#` come from playing the move.
 - **Reading SAN** (`moveFromSan`) first compares against generated SAN, then accepts looser forms: `Ngf3` when not needed, `Pe4`, `e2e4`, `0-0`, `e8Q`, lowercase promotion pieces, trailing `!?` and `e.p.`.
 - **FEN** loading checks 8 ranks of 8 squares, known pieces, one king each, no pawns on the back ranks, and that the side not to move isn't in check. Castling rights the pieces can't support are dropped.
-- **PGN:** export writes the seven standard tags (plus `SetUp`/`FEN` for a custom start, `Termination` for resignations and draws), numbers black-first games `3...`, and wraps lines under 80 characters. Import reads the first game only and skips comments, `;` lines, nested variations, NAGs, move numbers and results. An illegal move gives an error naming it.
+- **PGN:** export writes the seven standard tags (plus `SetUp`/`FEN` for a custom start, `TimeControl` for timed games such as `120` or `5400+30`, and `Termination` for resignations, draws and `time forfeit`), numbers black-first games `3...`, and wraps lines under 80 characters. Import reads the first game only and skips comments, `;` lines, nested variations, NAGs, move numbers and results. An illegal move gives an error naming it.

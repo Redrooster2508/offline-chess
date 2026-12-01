@@ -20,3 +20,10 @@ tags: [decisions]
 | 2026-11-30 | Saved game in **`localStorage`**, as start FEN + UCI moves | Small, and replaying through the rules code rejects a damaged save |
 | 2026-11-30 | **Public repository, hosted on GitHub Pages** from `main` (root), with `.nojekyll` | Free HTTPS, which a phone needs before it will install the app. Free Pages needs a public repository, as with the user's other projects. `.nojekyll` serves the files as they are, without running the vault notes through Jekyll |
 | 2026-11-30 | **The service worker deletes only its own old caches** (`offline-chess-*`) | All of a user's Pages sites share the origin `redrooster2508.github.io`. Deleting every other cache would wipe the offline copy of any other app hosted there |
+| 2026-12-01 | **Clocks: Off, blitz 2 / 5 / 10 min, and a full round of 90 min + 30 s a move** | The user asked for blitz at 2, 5 and 10 minutes and "a full timed chess round". Read that as the standard FIDE time control for a rated tournament game, 90 + 30. Blitz has no increment, as asked |
+| 2026-12-01 | **The clocks start after White's first move** | As on most chess sites; time spent getting settled or reading the dialog doesn't count |
+| 2026-12-01 | **The increment is added after every move**, the first included | As FIDE's "from move one"; Black's first move is timed, so White's has to get it too |
+| 2026-12-01 | **The clock pauses while the app is hidden or closed** | On a phone, switching apps or locking the screen shouldn't lose you the game, and there is no remote opponent waiting. It does let a player stop the clock by switching away |
+| 2026-12-01 | **No takebacks in timed games** | A timed round is played for real; also, undoing would need the clocks rewound |
+| 2026-12-01 | **Out of time against too little material to mate is a draw** | FIDE article 6.9 |
+| 2026-12-01 | **A loaded PGN/FEN is played on without a clock** | There's no record of the times in a PGN to carry on from |

@@ -1,7 +1,7 @@
 // Keeps a copy of every file so the app opens with no connection. Bump
 // CACHE when files change; the copy is also refreshed in the background
 // whenever the app is opened online.
-var CACHE = 'offline-chess-v1';
+var CACHE = 'offline-chess-v2';
 var FILES = [
   './', 'index.html', 'css/style.css', 'js/chess.js', 'js/engine.js', 'js/pieces.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'

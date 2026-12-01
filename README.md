@@ -1,6 +1,6 @@
 # Offline Chess
 
-Chess in the browser that works with no internet connection. Play a built-in bot at six strengths, or a friend on the same device. It installs as an app on a computer or phone, keeps your game when you close it, and saves and loads games as PGN.
+Chess in the browser that works with no internet connection. Play a built-in bot at six strengths, or a friend on the same device, with or without a clock: blitz at 2, 5 or 10 minutes, or a full tournament round of 90 minutes plus 30 seconds a move. It installs as an app on a computer or phone, keeps your game when you close it, and saves and loads games as PGN.
 
 There are no accounts, servers, trackers or downloads beyond the app's own files. Everything, including the bot, runs on your device.
 
@@ -25,9 +25,10 @@ A phone needs the app served over HTTPS (or from `localhost`) before it can inst
 
 ## Playing
 
-- **New game:** choose *Computer* or *Friend on this device*. Against the computer, pick White, Black or Random and a strength from 1 to 6.
+- **New game:** choose *Computer* or *Friend on this device*. Against the computer, pick White, Black or Random and a strength from 1 to 6. Then pick a clock: *Off*, blitz at *2*, *5* or *10 min*, or *90+30*, a full tournament round.
 - **Moving:** drag a piece, or tap it and then tap where it should go. Dots show the legal moves. A pawn reaching the last rank asks which piece it becomes.
-- **Undo** takes back your last move (and the bot's reply). **Hint** draws an arrow for a good move. **Flip** turns the board. **Resign** ends the game.
+- **Clocks:** each side's time shows beside its name, and only the side to move's clock runs. They start after White's first move. In the full round, 30 seconds are added after every move. Run out of time and you lose, unless your opponent has too little left to ever checkmate, which makes it a draw. The bot plays to its clock too. The clock pauses while the app is hidden or closed, and there are no takebacks in timed games.
+- **Undo** takes back your last move (and the bot's reply) in games without a clock. **Hint** draws an arrow for a good move. **Flip** turns the board. **Resign** ends the game.
 - **Reviewing:** click any move in the list, or use the arrows under it. Click the board to go back to the game.
 - **Drawing on the board:** right-click a square to circle it, right-drag to draw an arrow, left-click to clear them.
 - **Save** shows the game as PGN (copy or download) and the position as FEN. Paste or open a PGN or FEN there to load it. Against the computer, you play on as whoever is to move.
@@ -53,7 +54,7 @@ A phone needs the app served over HTTPS (or from `localhost`) before it can inst
 
 ## Rules covered
 
-All of them: castling (with its check rules), en passant, promotion to any piece, check, checkmate, stalemate, threefold repetition, the 50-move rule and insufficient material. Draws by repetition and the 50-move rule are applied automatically, without needing a claim.
+All of them: castling (with its check rules), en passant, promotion to any piece, check, checkmate, stalemate, threefold repetition, the 50-move rule and insufficient material. Draws by repetition and the 50-move rule are applied automatically, without needing a claim. On the clock, running out of time loses, or draws if the other side couldn't checkmate by any series of legal moves.
 
 ## Files
 

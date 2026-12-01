@@ -135,6 +135,22 @@ test('insufficient material', function () {
     assert.strictEqual(new C.Position(fen).status().over, false, fen);
   });
 });
+test('who could still checkmate, for when the other side runs out of time', function () {
+  // FEN, then whether White and Black could mate
+  [['8/8/4k3/8/8/4K3/8/8 w - - 0 1', false, false],
+    ['k7/8/8/8/8/8/8/KR6 w - - 0 1', true, false],
+    ['k7/p7/8/8/8/8/8/K7 w - - 0 1', false, true],
+    ['k7/8/8/8/8/8/8/KN6 w - - 0 1', false, false], // a lone knight against a bare king
+    ['k7/p7/8/8/8/8/8/KB6 w - - 0 1', true, true], // the black pawn can box its own king in
+    ['k7/8/8/8/8/8/8/KNN5 w - - 0 1', true, false], // two knights can't force it, but could mate
+    ['k7/8/8/8/8/8/8/KB1B4 w - - 0 1', false, false], // bishops on the same colour
+    ['k7/8/8/8/8/8/8/KBB5 w - - 0 1', true, false]
+  ].forEach(function (t) {
+    var pos = new C.Position(t[0]);
+    assert.strictEqual(pos.canMate(C.WHITE), t[1], t[0] + ' white');
+    assert.strictEqual(pos.canMate(C.BLACK), t[2], t[0] + ' black');
+  });
+});
 test('threefold repetition', function () {
   var g = new C.Game();
   'Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1'.split(' ').forEach(function (s) { g.play(g.pos.moveFromSan(s)); });

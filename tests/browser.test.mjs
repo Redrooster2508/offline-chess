@@ -59,16 +59,28 @@ const botDone = page => page.waitForFunction(() => {
   const s = window.__chess.state;
   return !s.thinking && (s.status.over || s.game.pos.side === s.human);
 }, null, { timeout: 15000 });
-async function startGame(page, { mode = 'bot', color = 'w', level = 1 } = {}) {
+async function startGame(page, { mode = 'bot', color = 'w', level = 1, clock = 'off' } = {}) {
   if (!(await page.locator('#newDialog[open]').count())) await page.click('#newBtn');
   await page.locator(`#newDialog input[name=mode][value=${mode}]`).check({ force: true });
+  await page.locator(`#newDialog input[name=clock][value="${clock}"]`).check({ force: true });
   if (mode === 'bot') {
     await page.locator(`#newDialog input[name=color][value=${color}]`).check({ force: true });
     await page.locator(`#newDialog input[name=level][value="${level}"]`).check({ force: true });
   }
+  const before = await page.evaluateHandle(() => window.__chess.state.game);
   await page.click('#newDialog button[value=start]');
-  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  // The game starts on the dialog's close event, a moment after it shuts.
+  await page.waitForFunction(g => !document.querySelector('dialog[open]') && window.__chess.state.game !== g, before);
 }
+const clocks = page => page.evaluate(() => {
+  const read = c => { const e = document.querySelector(`.clock[data-color="${c}"]`); return e && { text: e.textContent, running: e.classList.contains('running'), low: e.classList.contains('low') }; };
+  const s = window.__chess.state;
+  return { w: read(0), b: read(1), left: s.clock && s.clock.left.slice(), running: s.clock && s.clock.running };
+});
+const setHidden = (page, hidden) => page.evaluate(h => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
 async function loadText(page, text) {
   await page.click('#pgnBtn');
   await page.fill('#pgnIn', text);
@@ -281,8 +293,11 @@ for (const name of engines) {
   });
 
   await test('desktop layout fits the window', async () => {
-    await startGame(page, { level: 3 });
+    await startGame(page, { level: 3, clock: '90+30' });
     for (const mv of [['e2', 'e4'], ['g1', 'f3'], ['f1', 'c4']]) { await drag(page, mv[0], mv[1]); await botDone(page); }
+    const c = await clocks(page); // 30 s added after each of the three moves each
+    assert(c.left[0] > 5400000 + 80000 && c.left[1] > 5400000 + 80000, 'increments: ' + c.left);
+    assert(c.w.text.startsWith('1:31:') || c.w.text.startsWith('1:30:'), c.w.text);
     for (const [w, h] of [[1280, 800], [1920, 1080], [1024, 700]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(100);
@@ -299,6 +314,106 @@ for (const name of engines) {
   });
   await context.close();
 
+  // Clocks, on Playwright's fake clock so minutes pass at once.
+  async function timedGame(opts) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const p = await ctx.newPage();
+    await p.clock.install();
+    await p.goto(BASE);
+    await startGame(p, opts);
+    return [ctx, p];
+  }
+  const seconds = text => text.split(':').reduce((a, b) => a * 60 + +b, 0);
+
+  await test('blitz: the clocks start after White\'s first move, then run for the side to move', async () => {
+    const [ctx, p] = await timedGame({ level: 1, clock: '2' });
+    let c = await clocks(p);
+    assert(c.w.text === '2:00' && c.b.text === '2:00' && !c.w.running && !c.b.running, JSON.stringify(c));
+    await p.clock.fastForward(5000);
+    assert((await clocks(p)).w.text === '2:00', 'no clock before the first move');
+    assert(await p.locator('#undoBtn').isDisabled(), 'no takebacks');
+    await drag(p, 'e2', 'e4');
+    await botDone(p);
+    c = await clocks(p);
+    assert(c.running === 0 && c.w.running && !c.b.running, 'White\'s clock runs: ' + JSON.stringify(c));
+    assert(c.left[1] < 120000 && c.left[1] > 110000, 'the bot used a little time: ' + c.left[1]);
+    await p.clock.fastForward(10000);
+    c = await clocks(p);
+    assert(['1:49', '1:50'].includes(c.w.text), 'White after 10 s: ' + c.w.text);
+    await drag(p, 'd2', 'd4');
+    c = await clocks(p);
+    assert(c.running === 1 && c.b.running && !c.w.running, 'Black\'s clock runs after White moves');
+    await botDone(p);
+    assert((await p.textContent('#statusDetail')).replace(/\u00a0/g, ' ').includes('Blitz 2 min'));
+    await p.click('#pgnBtn');
+    assert((await p.inputValue('#pgnOut')).includes('[TimeControl "120"]'), 'PGN time control');
+    await p.keyboard.press('Escape');
+    await p.screenshot({ path: `${out}/${name}-blitz.png` });
+    await ctx.close();
+  });
+
+  await test('running out of time loses', async () => {
+    const [ctx, p] = await timedGame({ level: 1, clock: '2' });
+    await drag(p, 'e2', 'e4');
+    await botDone(p);
+    await p.clock.fastForward(121000);
+    await p.clock.runFor(1000); // fires timers set during the jump
+    await p.waitForSelector('#overDialog[open]');
+    const s = await live(p), c = await clocks(p);
+    assert(s.over && s.reason === 'time' && s.winner === 1, JSON.stringify(s));
+    assert(await p.textContent('#overTitle') === 'The bot wins');
+    assert(await p.textContent('#overDetail') === 'You ran out of time.');
+    assert(c.w.text === '0:00.0' && c.w.low && !c.w.running && !c.b.running, JSON.stringify(c));
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `${out}/${name}-flag.png` });
+    await p.click('#overDialog button[value=review]');
+    await p.click('#pgnBtn');
+    const pgn = await p.inputValue('#pgnOut');
+    assert(pgn.includes('[Result "0-1"]') && pgn.includes('[Termination "time forfeit"]'), pgn.split('\n').slice(0, 10).join(' '));
+    await ctx.close();
+  });
+
+  await test('out of time against a lone king is a draw; play again keeps the clock', async () => {
+    const [ctx, p] = await timedGame({ mode: 'local', clock: '5' });
+    await p.evaluate(() => { window.__chess.state.game = new window.__chess.C.Game('kr6/8/8/8/8/8/8/K7 w - - 0 1'); });
+    await p.keyboard.press('f');
+    await p.keyboard.press('f'); // redraws the board
+    await drag(p, 'a1', 'a2');
+    assert((await live(p)).sans[0] === 'Ka2');
+    await p.clock.fastForward(301000);
+    await p.clock.runFor(1000); // fires timers set during the jump
+    await p.waitForSelector('#overDialog[open]');
+    const s = await live(p);
+    assert(s.over && s.reason === 'timeDraw' && s.winner === -1, JSON.stringify(s));
+    assert(await p.textContent('#overDetail') === 'Black ran out of time, but White can\'t checkmate with what\'s left.');
+    const finished = await p.evaluateHandle(() => window.__chess.state.game);
+    await p.click('#overDialog button[value=rematch]');
+    await p.waitForFunction(g => !document.querySelector('dialog[open]') && window.__chess.state.game !== g, finished);
+    const c = await clocks(p);
+    assert(c.w.text === '5:00' && c.b.text === '5:00' && c.running === -1 && (await live(p)).mode === 'local', 'rematch: ' + JSON.stringify(c));
+    await ctx.close();
+  });
+
+  await test('the clock stops while the app is hidden, and survives a reload', async () => {
+    const [ctx, p] = await timedGame({ level: 1, clock: '10' });
+    await drag(p, 'e2', 'e4');
+    await botDone(p);
+    await p.clock.fastForward(30000);
+    const before = seconds((await clocks(p)).w.text);
+    assert(before >= 569 && before <= 570, 'after 30 s: ' + before);
+    await setHidden(p, true);
+    await p.clock.fastForward(120000);
+    await setHidden(p, false);
+    let c = await clocks(p);
+    assert(Math.abs(seconds(c.w.text) - before) <= 1, `hidden for 2 min: ${before} s, then ${c.w.text}`);
+    await p.reload();
+    await p.waitForSelector('.piece');
+    c = await clocks(p);
+    assert(Math.abs(seconds(c.w.text) - before) <= 2 && c.running === 0 && c.w.running, 'after reload: ' + JSON.stringify(c));
+    assert((await live(p)).sans.length === 2);
+    await ctx.close();
+  });
+
   // Phone size, light and dark.
   for (const scheme of ['light', 'dark']) {
     await test(`phone layout (${scheme})`, async () => {
@@ -309,13 +424,16 @@ for (const name of engines) {
       assert(await noSideScroll(p), 'dialog: no sideways scroll');
       await p.waitForTimeout(300);
       await p.screenshot({ path: `${out}/${name}-phone-new-${scheme}.png` });
-      await startGame(p, { level: 1 });
+      await startGame(p, { level: 1, clock: '5' });
       await drag(p, 'e2', 'e4');
       await botDone(p);
       await drag(p, 'd2', 'd4');
       await botDone(p);
       const board = await p.locator('#board').boundingBox();
       assert(board.width >= 370 && board.x >= 0 && board.x + board.width <= 390, `board ${board.width}px wide at x ${board.x}`);
+      for (const box of await p.locator('.clock').evaluateAll(els => els.map(e => e.getBoundingClientRect().toJSON()))) {
+        assert(box.x >= 0 && box.x + box.width <= 390, `clock inside the screen: ${box.x}+${box.width}`);
+      }
       assert(await noSideScroll(p), 'no sideways scroll');
       await p.screenshot({ path: `${out}/${name}-phone-${scheme}.png`, fullPage: true });
       await p.click('#pgnBtn');

@@ -46,8 +46,9 @@ async function startGame(page, level) {
   await page.locator('#newDialog input[name=mode][value=bot]').check({ force: true });
   await page.locator('#newDialog input[name=color][value=w]').check({ force: true });
   await page.locator(`#newDialog input[name=level][value="${level}"]`).check({ force: true });
+  const before = await page.evaluateHandle(() => window.__chess.state.game);
   await page.click('#newDialog button[value=start]');
-  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  await page.waitForFunction(g => !document.querySelector('dialog[open]') && window.__chess.state.game !== g, before);
 }
 
 console.log(SITE);

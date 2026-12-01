@@ -21,4 +21,5 @@ Chess in the browser that works with no internet connection: a built-in bot at s
 
 ## Logs
 - [[Changelog]]: every change
-- [[Log/2026-11-30]]: the build session
+- [[Log/2026-11-30]]: the build session, publishing on GitHub Pages
+- [[Log/2026-12-01]]: clocks (blitz and a full round)

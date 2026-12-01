@@ -116,6 +116,23 @@ test('every level returns a legal move, and how long each takes', function () {
     console.log('       level ' + level + ' (' + E.LEVELS[level].name + '): ' + times.join(', ') + ' ms');
   }
 });
+test('on a clock, every level keeps to its share of the time', function () {
+  var fen = 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', times = [];
+  for (var level = 1; level <= 6; level++) {
+    var engine = new E.Engine(16), t = Date.now();
+    var res = E.think(engine, { fen: fen, moves: [], level: level, clock: { left: 2000, inc: 0 } });
+    times.push(Date.now() - t);
+    assert.ok(new C.Position(fen).moveFromUci(res.move), 'level ' + level + ' gave ' + res.move);
+  }
+  console.log('       with 2 s left (a 50 ms share), levels 1-6: ' + times.join(', ') + ' ms');
+  assert.ok(Math.max.apply(null, times) < 150, times.join(', '));
+  // Blitz 2 min with the page's pause after each move: still time left after 100 moves.
+  var left = 120000;
+  for (var i = 0; i < 100; i++) left -= E.moveTime(left, 0) + Math.min(450, left / 60);
+  assert.ok(left > 1000, 'left ' + left);
+  assert.strictEqual(E.moveTime(120000, 0), 3000);
+  assert.strictEqual(E.moveTime(1000, 30000), 200); // never more than a fifth of what's left
+});
 test('speed', function () {
   var engine = new E.Engine(), pos = new C.Position('r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10');
   var res = engine.search(pos, { time: 2000 });

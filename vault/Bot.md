@@ -42,6 +42,11 @@ The noisy levels score **every** root move with a full window, add uniform noise
 
 **Hint** uses a 1 s search (with the book).
 
+## On a clock
+In timed games the page sends the bot its time left and the increment. `moveTime(left, inc)` gives it about a fortieth of what's left plus ¾ of the increment, never more than a fifth of what's left, and never less than 20 ms. That is a cap on the level's own setting, so Master still thinks up to 3 s when it has time. The depth-limited levels (1–4) stop scoring root moves when time runs out and keep the best of those scored so far; that only matters with a few seconds left. The page's 450 ms pause before showing a reply shrinks to a sixtieth of the bot's time left.
+
+In a 2-minute game, a bot that used its whole share every move, plus the pause, would still have more than a second after 100 moves (tested). With 2 s left, every level answers in about 50 ms.
+
 ## Opening book
 30 well-known lines in UCI: Italian, Ruy Lopez (main and Berlin), Scotch, Petrov, Sicilian (Najdorf, Classical, Taimanov-style, Alapin), French, Caro-Kann, Scandinavian, Pirc, Queen's Gambit (Declined, Accepted, Slav), London, King's Indian, Grünfeld, Nimzo-Indian, Queen's Indian, Catalan, Dutch, English, Réti. The bot picks at random among the lines matching the game so far, so common first moves come up more often. Used from level 3 up, only from the standard start. All lines are checked for legality by the tests.
 

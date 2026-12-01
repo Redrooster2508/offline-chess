@@ -449,6 +449,26 @@ function ChessModule() {
     return minors <= 1 || (knights === 0 && bishopColors !== 3);
   };
 
+  // Whether color could still checkmate by some series of legal moves, for
+  // when the other side runs out of time: then it's a draw if not. A lone
+  // minor piece can only mate with the other side's pieces in the way.
+  Position.prototype.canMate = function (color) {
+    var b = this.board, minors = 0, knights = 0, bishopColors = 0, theirs = 0;
+    for (var sq = 0; sq < 120; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      var p = b[sq], t = p & 7;
+      if (!t || t === KING) continue;
+      if (p >> 3 !== color) { theirs++; continue; }
+      if (t === PAWN || t === ROOK || t === QUEEN) return true;
+      minors++;
+      if (t === KNIGHT) knights++;
+      else bishopColors |= 1 << (((sq >> 4) + (sq & 7)) & 1);
+    }
+    if (!minors) return false;
+    if (theirs) return true;
+    return minors >= 2 && (knights > 0 || bishopColors === 3);
+  };
+
   // { over, reason, winner } where winner is WHITE, BLACK or -1 for a draw.
   Position.prototype.status = function () {
     var check = this.inCheck();
